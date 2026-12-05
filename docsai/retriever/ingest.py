@@ -7,6 +7,8 @@ import urllib.robotparser as robotparser
 from pathlib import Path
 from typing import List, Dict, Tuple
 from ..file_parsers import FileParser, scan_directory
+from .openapi_loader import load_openapi
+from .search import _get_embedder
 
 ZERO_WIDTH = re.compile(r"[\u200B\u200C\u200D\u2060]")
 
@@ -321,16 +323,20 @@ def ingest_profile(profile_name: str, cfg: Dict, paths: Dict):
 
     elif typ == "openapi":
         files = cfg["source"]["files"]
-        md_map = load_openapi(files)
+        md_map = load_openapi(files, base_dir=paths.get("base"),
+                              resolve_refs=cfg["source"].get("resolve_refs", True))
+        print(f"[INGEST] Parsed {len(md_map)} operations from {len(files)} OpenAPI file(s)")
         for url, md in md_map.items():
-            chunks = _chunk(md, cfg["ingest"]["chunk_tokens"], cfg["ingest"]["chunk_overlap"])
+            # _chunk() drops text under 50 words; a terse operation is still one
+            # complete unit, so keep it whole (min_text_len still applies below).
+            chunks = _chunk(md, cfg["ingest"]["chunk_tokens"], cfg["ingest"]["chunk_overlap"]) or [md]
             url_hash = _hash(url)
             for idx, chunk in enumerate(chunks):
                 if len(chunk) < cfg["ingest"]["min_text_len"]:
                     continue
                 cid = f"{url_hash}_{idx}_{_hash(chunk)[:8]}"
                 text = f"{chunk}\n\n(Source: {url})"
-                metadata = {"source_url": url, "chunk_index": idx}
+                metadata = {"source_url": url, "chunk_index": idx, "source_type": "openapi"}
                 docs.append((cid, text, metadata))
     elif typ not in ("web", "local", "mixed", "openapi"):
         raise ValueError(f"Unknown source type: {typ}")
@@ -350,5 +356,27 @@ def ingest_profile(profile_name: str, cfg: Dict, paths: Dict):
         dedup_texts.append(txt)
         dedup_metadatas.append(metadata)
 
-    coll.upsert(ids=dedup_ids, documents=dedup_texts, metadatas=dedup_metadatas)
+    # Embed with the profile's model, as IngestionManager does. Without explicit
+    # embeddings Chroma falls back to its own default model, whose vectors the
+    # query side (which uses the profile's model) cannot search.
+    embedder = _get_embedder(cfg["model"]["embedding"]["hf_name"])
+    if coll.count() > 0:
+        existing = coll.peek(1).get("embeddings")
+        if existing is not None and len(existing) > 0:
+            new_dim = len(embedder.encode(["test"], show_progress_bar=False)[0])
+            if len(existing[0]) != new_dim:
+                raise RuntimeError(
+                    f"Collection holds {len(existing[0])}-dimensional embeddings but "
+                    f"{cfg['model']['embedding']['hf_name']} produces {new_dim}. Clear the "
+                    f"profile's vector store (scripts/clear_chroma.py) and ingest again."
+                )
+    batch_size = 100
+    for i in range(0, len(dedup_ids), batch_size):
+        batch_texts = dedup_texts[i:i + batch_size]
+        coll.upsert(
+            ids=dedup_ids[i:i + batch_size],
+            documents=batch_texts,
+            metadatas=dedup_metadatas[i:i + batch_size],
+            embeddings=embedder.encode(batch_texts, show_progress_bar=False).tolist(),
+        )
     print(f"Ingested {len(dedup_ids)} chunks into {paths['chroma']}")
