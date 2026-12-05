@@ -34,6 +34,10 @@ python tests/test_complete_flow.py           # E2E: profile create → ingest �
 python tests/test_ingestion.py               # Ingestion pipeline
 python tests/test_supercharged_prompts.py    # Prompt mode detection
 ```
+One script needs no server, Ollama, or model download (it uses a stand-in embedder):
+```bash
+python tests/test_retrieval_offline.py       # Hybrid search + OpenAPI ingestion
+```
 
 ### Utilities
 ```bash
@@ -46,11 +50,13 @@ python scripts/clear_chroma.py               # Wipe vector store for a profile
 ## Architecture
 
 ### Hybrid Retrieval Pipeline (`docsai/retriever/search.py`)
-Every query runs two parallel ranking strategies, then merges results:
-1. **BM25 sparse ranking** — tokenized keyword matching via `rank-bm25`
-2. **Dense embedding ranking** — cosine similarity via `sentence-transformers` (BAAI/bge-base-en-v1.5)
+Every query runs two ranking strategies, then merges results:
+1. **BM25 sparse ranking** — whitespace-tokenized keyword matching via `rank-bm25` over the whole collection (corpus and index cached in-process until the set of chunk ids changes)
+2. **Dense embedding ranking** — the question is embedded with `sentence-transformers` (BAAI/bge-base-en-v1.5) and looked up in ChromaDB's vector index (`coll.query`)
 
-Results are de-duplicated and the top `combine_top_k` (default 10) are passed to the LLM.
+The two rankings are merged with Reciprocal Rank Fusion and the top `combine_top_k` (default 10) are passed to the LLM. If the vector query fails (e.g. stored vectors have a different dimension than the configured model), search logs a warning and returns keyword-only results.
+
+Every ingestion path must store embeddings from the profile's configured model; chunks upserted without explicit embeddings get ChromaDB's default model and are not searchable by the query side.
 
 ### Document Processing Pipeline
 `file_parsers.py` → `document_intelligence.py` → `ingestion_manager.py` → ChromaDB
