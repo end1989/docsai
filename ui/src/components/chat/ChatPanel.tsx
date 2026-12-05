@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { useAsk } from '../../hooks/useAsk';
-import { useAppContext } from '../../context/AppContext';
+import { useAppContext } from '../../context/useAppContext';
 import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
 

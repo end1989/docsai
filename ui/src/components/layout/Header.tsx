@@ -1,5 +1,5 @@
 import ProfileSelector from '../profile/ProfileSelector';
-import { useAppContext } from '../../context/AppContext';
+import { useAppContext } from '../../context/useAppContext';
 
 interface HeaderProps {
   onCreateProfile: () => void;

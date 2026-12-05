@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useAppContext } from '../context/AppContext';
+import { useAppContext } from '../context/useAppContext';
 import type { HealthResponse } from '../api/types';
 
 export function useHealth() {

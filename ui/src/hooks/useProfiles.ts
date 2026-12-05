@@ -1,4 +1,4 @@
-import { useAppContext } from '../context/AppContext';
+import { useAppContext } from '../context/useAppContext';
 
 export function useProfiles() {
   const { profiles, refreshProfiles, activeProfile, setActiveProfile } = useAppContext();

@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { createProfile } from '../../api/profiles';
-import { useAppContext } from '../../context/AppContext';
+import { useAppContext } from '../../context/useAppContext';
 
 interface CreateProfileFormProps {
   onClose: () => void;
