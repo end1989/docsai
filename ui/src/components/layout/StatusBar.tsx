@@ -1,4 +1,4 @@
-import { useAppContext } from '../../context/AppContext';
+import { useAppContext } from '../../context/useAppContext';
 
 export default function StatusBar() {
   const { activeProfile, isConnected } = useAppContext();

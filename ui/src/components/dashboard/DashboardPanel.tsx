@@ -1,4 +1,4 @@
-import { useAppContext } from '../../context/AppContext';
+import { useAppContext } from '../../context/useAppContext';
 import { useProfileStats } from '../../hooks/useProfileStats';
 import ProfileInfo from './ProfileInfo';
 import StatsCard from './StatsCard';

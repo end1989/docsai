@@ -41,7 +41,7 @@ export function renderMarkdown(text: string, citations: string[] = []): string {
   // Paragraphs
   html = html.replace(/\n\n/g, '</p><p class="md-p">');
   html = `<p class="md-p">${html}</p>`;
-  html = html.replace(/(?<!\>)\n(?!\<)/g, '<br>');
+  html = html.replace(/(?<!>)\n(?!<)/g, '<br>');
   html = html.replace(/<p class="md-p"><\/p>/g, '');
 
   return html;

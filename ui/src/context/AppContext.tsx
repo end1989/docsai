@@ -1,34 +1,27 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { Profile } from '../api/types';
 import { listProfiles, switchProfile } from '../api/profiles';
-
-interface AppContextValue {
-  activeProfile: string;
-  setActiveProfile: (name: string) => Promise<void>;
-  profiles: Profile[];
-  refreshProfiles: () => Promise<void>;
-  isConnected: boolean;
-  setIsConnected: (v: boolean) => void;
-}
-
-const AppContext = createContext<AppContextValue | null>(null);
+import { AppContext } from './useAppContext';
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [activeProfile, setActiveProfileState] = useState('');
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [isConnected, setIsConnected] = useState(false);
 
+  // Store a fetched list; if no profile is active yet, default to the first.
+  const applyProfiles = useCallback((list: Profile[]) => {
+    setProfiles(list);
+    setActiveProfileState(current => current || (list[0]?.name ?? ''));
+  }, []);
+
   const refreshProfiles = useCallback(async () => {
     try {
       const res = await listProfiles();
-      setProfiles(res.profiles);
-      if (res.profiles.length > 0 && !activeProfile) {
-        setActiveProfileState(res.profiles[0].name);
-      }
+      applyProfiles(res.profiles);
     } catch {
       setProfiles([]);
     }
-  }, [activeProfile]);
+  }, [applyProfiles]);
 
   const handleSetActiveProfile = useCallback(async (name: string) => {
     try {
@@ -39,9 +32,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Initial load. State is only set from the promise callbacks, never
+  // synchronously in the effect body.
   useEffect(() => {
-    refreshProfiles();
-  }, [refreshProfiles]);
+    let cancelled = false;
+    listProfiles()
+      .then(res => { if (!cancelled) applyProfiles(res.profiles); })
+      .catch(() => { if (!cancelled) setProfiles([]); });
+    return () => { cancelled = true; };
+  }, [applyProfiles]);
 
   return (
     <AppContext.Provider value={{
@@ -55,10 +54,4 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
     </AppContext.Provider>
   );
-}
-
-export function useAppContext() {
-  const ctx = useContext(AppContext);
-  if (!ctx) throw new Error('useAppContext must be inside AppProvider');
-  return ctx;
 }
